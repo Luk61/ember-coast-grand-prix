@@ -1,6 +1,8 @@
 # Ember Coast Grand Prix
 
-[![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-blue)](https://make.fun/bounty/best-racing-game-20261202-2000)
+[![make.fun bounty](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
+[![rank](https://make.fun/badge/best-racing-game-20261202-2000/Luk61/ember-coast-grand-prix/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
+[![reward](https://make.fun/badge/best-racing-game-20261202-2000/Luk61/ember-coast-grand-prix/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![Bounty: Make the best racing game](https://img.shields.io/badge/bounty-best--racing--game-orange)](https://make.fun/bounty/best-racing-game-20261202-2000)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
