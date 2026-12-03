@@ -2,9 +2,9 @@
 // particles that make speed visible. It knows nothing about the canvas or the
 // speakers — the main loop reads its state and draws it, and its event list
 // tells the sound module what just happened.
-import { AI, GRID, GRID_COLUMN_OFFSET, GRID_ROW_SPACING, PLAYER_CARS, RACE, RIVALS } from './config.js';
+import { AI, GRID, GRID_COLUMN_OFFSET, GRID_ROW_SPACING, PLAYER_CARS, RACE, RIVALS, TIDE } from './config.js';
 import { clamp, formatGap, mulberry32, range } from './random.js';
-import { buildTrack } from './track.js';
+import { buildTrack, tideLevelAt, tideWetnessAt } from './track.js';
 import { applySlipstream, createCar, placeCarOnTrack, stepCar } from './vehicle.js';
 
 export const STATE_MENU = 'menu';
@@ -29,8 +29,10 @@ export function createRace(seed = 1) {
     finishBannerT: 0,
     finalLapT: 0,
     goFlashT: 0,
+    tideFlashT: 0,
+    tideWasWet: false,
     events: [],
-    fx: { skids: [], smoke: [], sparks: [], confetti: [], speedLines: [] },
+    fx: { skids: [], smoke: [], sparks: [], confetti: [], speedLines: [], spray: [] },
     allFinished: false,
   };
   resetRace(race, 0);
@@ -49,8 +51,10 @@ export function resetRace(race, playerCarIndex) {
   race.finishBannerT = 0;
   race.finalLapT = 0;
   race.goFlashT = 0;
+  race.tideFlashT = 0;
+  race.tideWasWet = false;
   race.events = [];
-  race.fx = { skids: [], smoke: [], sparks: [], confetti: [], speedLines: [] };
+  race.fx = { skids: [], smoke: [], sparks: [], confetti: [], speedLines: [], spray: [] };
   race.allFinished = false;
   const rivalByName = new Map(RIVALS.map((r) => [r.name, r]));
   GRID.forEach((slot, i) => {
@@ -182,6 +186,21 @@ function spawnEffects(race, car, dt) {
       life: 0.35, maxLife: 0.35, size: range(race.rng, 5, 10), color: '#ff7a1a',
     });
   }
+  // Tide spray: a wet car at speed throws pale water off its rear wheels.
+  if (car.wet && car.speed > 120) {
+    const bx = Math.cos(car.heading);
+    const by = Math.sin(car.heading);
+    for (let i = 0; i < 2; i += 1) {
+      fx.spray.push({
+        x: car.x - bx * 16 + (race.rng() - 0.5) * 16,
+        y: car.y - by * 16 + (race.rng() - 0.5) * 16,
+        vx: -bx * 50 + (race.rng() - 0.5) * 40,
+        vy: -by * 50 + (race.rng() - 0.5) * 40,
+        life: 0.4, maxLife: 0.4, size: range(race.rng, 2, 4.5),
+      });
+    }
+    if (fx.spray.length > 240) fx.spray.splice(0, fx.spray.length - 240);
+  }
   if (car.wallScrape > 0 && car.speed > 100 && race.rng() < 0.6) {
     fx.sparks.push({
       x: car.x + (race.rng() - 0.5) * 20, y: car.y + (race.rng() - 0.5) * 20,
@@ -210,6 +229,7 @@ function ageFx(race, dt) {
   age(fx.sparks);
   age(fx.confetti);
   age(fx.speedLines);
+  age(fx.spray);
   for (let i = fx.skids.length - 1; i >= 0; i -= 1) {
     fx.skids[i].life -= dt;
     if (fx.skids[i].life <= 0) fx.skids.splice(i, 1);
@@ -249,6 +269,14 @@ export function updateRace(race, playerCtrl, aiDrive, dt) {
   if (race.goFlashT > 0) race.goFlashT -= dt;
   if (race.finalLapT > 0) race.finalLapT -= dt;
   if (race.finishBannerT > 0) race.finishBannerT -= dt;
+  if (race.tideFlashT > 0) race.tideFlashT -= dt;
+
+  // The tide, from the race clock: when it comes in, the low sections go
+  // wet for every car at once, and the banner calls it out.
+  const tideLevel = tideLevelAt(race.raceTime);
+  const tideWet = tideLevel > TIDE.wetThreshold;
+  if (tideWet && !race.tideWasWet) race.tideFlashT = 2.0;
+  race.tideWasWet = tideWet;
 
   for (const car of race.cars) {
     if (car.finished) continue;
@@ -258,6 +286,11 @@ export function updateRace(race, playerCtrl, aiDrive, dt) {
     } else {
       ctrl = aiDrive(car, race, race.track, dt);
     }
+    // Wet here means on a flooded section right now; the physics reads it.
+    // Wetness ramps at the zone edges, and wet (for spray) is past halfway.
+    const wetness = tideWetnessAt(car.lastDist, tideLevel);
+    car.wetness = wetness;
+    car.wet = wetness > 0.5;
     const beforeLap = car.lap;
     stepCar(car, ctrl, race.track, dt, race.events);
     applySlipstream(car, race.cars, race.track);

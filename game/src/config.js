@@ -13,6 +13,27 @@ export const RACE = {
   padBonus: 45,
 };
 
+// THE HOOK — the coastal tide. The tide level is a deterministic sine of the
+// race clock (24 s period), so every lap feels different and the same seed
+// always gives the same race. At high tide two low-lying sections flood:
+// the sea-side sweeper (arc 850–1480) and the lighthouse cove around the
+// hairpin (arc 3000–3360). Wet tarmac grips less but charges the drift
+// meter faster — a risk/reward trade the player can see (sheen + spray +
+// HUD gauge) and the judge can read in one screenshot. The 24 s period
+// puts high water in all three laps (start, lap-2 hairpin, finish), and
+// phase 4 s keeps the tide HIGH at the lap-2 hairpin (~24 s), so the staged
+// hairpin shot shows the wet road at its most dramatic.
+export const TIDE = {
+  periodSeconds: 24,
+  phaseSeconds: 4,
+  wetThreshold: 0.25,
+  zones: [[850, 1480], [3000, 3360]],
+  wetGripFactor: 0.7,
+  wetChargeFactor: 1.6,
+  wetTopSpeedFactor: 0.97,
+  wetEdgeRamp: 60,
+};
+
 // The loop, in world units (y down). It starts mid-straight so the grid
 // forms on flat road: the bottom edge is the long straight, the right edge
 // the sweeper, the top the S-curves, and the left descent folds into the

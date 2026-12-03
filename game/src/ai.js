@@ -3,7 +3,7 @@
 // so the field stays close for the whole race instead of spreading out.
 import { AI } from './config.js';
 import { clamp, wrapAngle } from './random.js';
-import { curvatureAhead, pointAtDistance } from './track.js';
+import { curvatureAhead, pointAtDistance, tideLevelAt, tideWetnessAt } from './track.js';
 
 export function driveAI(car, race, track, dt) {
   const ctrl = { throttle: 1, brake: 0, steer: 0, boost: false };
@@ -50,12 +50,16 @@ export function driveAI(car, race, track, dt) {
 
   // Brake before corners: read the sharpest bend in a window that grows
   // with speed, and cap the speed for it. Gentle bends stay flat out.
+  // Wet tarmac needs a slower entry: scale the cap down by up to ~16%
+  // (sqrt of the 0.7 wet grip factor) in proportion to wetness.
   const window = Math.max(AI.cornerWindowBase, car.speed * AI.cornerWindowSpeed + AI.cornerWindowExtra);
   const curve = curvatureAhead(track, car.lastDist, window);
   let cap = car.pace;
   if (curve > AI.curveTight) cap = AI.capTight;
   else if (curve > AI.curveMedium) cap = AI.capMedium;
   else if (curve > AI.curveGentle) cap = AI.capGentle;
+  const wetness = tideWetnessAt(car.lastDist, tideLevelAt(race.raceTime));
+  cap *= 1 - 0.16 * wetness;
 
   // Bounded rubber-band, measured against the race leader: a car a long
   // way behind the leader runs faster, and a leader pulling clear is reined

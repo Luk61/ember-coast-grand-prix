@@ -2,9 +2,9 @@
 // the HUD in fixed margins off the road, and the menu and results screens.
 // The camera holds the whole circuit in frame and pulls back a little at
 // speed, so the track stays recognisable in every screenshot.
-import { LIGHTHOUSE, PLAYER_CARS, RACE, VIEW } from './config.js';
+import { LIGHTHOUSE, PLAYER_CARS, RACE, TIDE, VIEW } from './config.js';
 import { clamp, formatGap, formatTime, mulberry32, range } from './random.js';
-import { nearestOnTrack, pointAtDistance } from './track.js';
+import { nearestOnTrack, pointAtDistance, tideLevelAt, tideWetnessAt } from './track.js';
 import { finalStandings, nearestRival, playerPosition, standings } from './race.js';
 
 export const MENU_CARDS = [
@@ -87,6 +87,13 @@ function drawBackground(ctx, race, cam) {
   ctx.moveTo(1130, 140);
   ctx.bezierCurveTo(1190, 170, 1230, 190, 1280, 210);
   ctx.stroke();
+  // Wet-sand lip where the beach meets the sea.
+  ctx.strokeStyle = '#d9b878';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(1020, 0);
+  ctx.bezierCurveTo(1150, 90, 1120, 190, 1280, 260);
+  ctx.stroke();
   // Grass infield: the centreline shrunk toward its centre, twice.
   for (const [scale, color] of [[0.56, '#4d8a3f'], [0.4, '#5a9a48']]) {
     ctx.fillStyle = color;
@@ -101,14 +108,136 @@ function drawBackground(ctx, race, cam) {
     ctx.closePath();
     ctx.fill();
   }
+  // Mowing stripes across the infield, clipped to its outline.
+  ctx.save();
+  ctx.beginPath();
+  race.track.points.forEach(([x, y], i) => {
+    const px = race.track.centre.x + (x - race.track.centre.x) * 0.56;
+    const py = race.track.centre.y + (y - race.track.centre.y) * 0.56;
+    const [sx, sy] = toScreen(cam, px, py);
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  });
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let x = -200; x < 1600; x += 150) {
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.rotate(0.5);
+    ctx.fillRect(0, -400, 72, 1600);
+    ctx.restore();
+  }
+  ctx.restore();
+  drawLagoon(ctx, race, cam);
   const decor = getDecor(race);
   for (const palm of decor.palms) drawPalm(ctx, cam, palm);
   for (const um of decor.umbrellas) drawUmbrella(ctx, cam, um);
+  drawGrandstand(ctx, race, cam);
+  drawSponsorBoards(ctx, race, cam);
+}
+
+function drawLagoon(ctx, race, cam) {
+  // The infield centrepiece: a turquoise lagoon with a sandy rim and a
+  // tiny island, shaped by the circuit itself so it never touches the road.
+  const cx = race.track.centre.x;
+  const cy = race.track.centre.y;
+  const scaledPath = (scale) => {
+    ctx.beginPath();
+    race.track.points.forEach(([x, y], i) => {
+      const [sx, sy] = toScreen(cam, cx + (x - cx) * scale, cy + (y - cy) * scale);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+  };
+  scaledPath(0.27);
+  ctx.fillStyle = '#e8d5a0';
+  ctx.fill();
+  scaledPath(0.22);
+  ctx.fillStyle = '#2fb3c9';
+  ctx.fill();
+  scaledPath(0.19);
+  ctx.fillStyle = '#37c4d8';
+  ctx.fill();
+  // Island with two palms, and a short boardwalk to the shore.
+  const [ix, iy] = toScreen(cam, cx - 30, cy + 10);
+  const s = cam.scale;
+  ctx.fillStyle = '#e8d5a0';
+  ctx.beginPath();
+  ctx.ellipse(ix, iy, 34 * s, 20 * s, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2f7d32';
+  ctx.beginPath();
+  ctx.ellipse(ix - 6 * s, iy - 8 * s, 10 * s, 5 * s, 0.6, 0, Math.PI * 2);
+  ctx.ellipse(ix + 8 * s, iy - 4 * s, 9 * s, 4 * s, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#a9804f';
+  for (let i = 0; i < 5; i += 1) {
+    const [bx, by] = toScreen(cam, cx + 120 + i * 26, cy + 78);
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(0.5);
+    ctx.fillRect(-11 * s, -4 * s, 22 * s, 8 * s);
+    ctx.restore();
+  }
+}
+
+function drawGrandstand(ctx, race, cam) {
+  // Crowd stand outside the main straight, south side, past the wall so
+  // the road never covers it, and clear of the HUD panels and help text.
+  const s = cam.scale;
+  const [x0, y0] = toScreen(cam, 860, 1000);
+  const [x1, y1] = toScreen(cam, 1160, 1000);
+  const w = x1 - x0;
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse((x0 + x1) / 2, y0 + 26 * s, w / 2, 8 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#3a3f47';
+  ctx.fillRect(x0, y0 - 26 * s, w, 26 * s);
+  ctx.fillStyle = '#ffd21f';
+  ctx.fillRect(x0, y0 - 30 * s, w, 4 * s);
+  // The crowd: three rows of coloured dots, seeded so they never move.
+  const rng = mulberry32(99);
+  const colors = ['#ff5fa2', '#ffd21f', '#2fd672', '#29d3e8', '#f2f2f2', '#ff4d2e'];
+  for (let row = 0; row < 3; row += 1) {
+    for (let i = 0; i < 26; i += 1) {
+      const dx = x0 + 8 + (i + 0.5) * ((w - 16) / 26);
+      const dy = y0 - 6 * s - row * 8 * s;
+      ctx.fillStyle = colors[Math.floor(rng() * colors.length)];
+      ctx.beginPath();
+      ctx.arc(dx, dy, 2.6 * s + 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawSponsorBoards(ctx, race, cam) {
+  // Trackside advertising boards just outside the wall along the straight,
+  // skipping the grandstand's span.
+  const s = cam.scale;
+  const colors = ['#29d3e8', '#ffd21f', '#ff5fa2', '#2fd672'];
+  let i = 0;
+  for (let x = 180; x <= 1120; x += 92) {
+    if (x >= 840 && x <= 1180) continue;
+    const [sx, sy] = toScreen(cam, x, 985);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(sx - 18 * s, sy - 5 * s, 36 * s, 10 * s);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(sx - 18 * s, sy + 3 * s, 36 * s, 2 * s);
+    i += 1;
+  }
 }
 
 function drawPalm(ctx, cam, palm) {
   const [x, y] = toScreen(cam, palm.x, palm.y);
   const s = cam.scale * palm.s;
+  // Long directional shadow, same sun for every palm.
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.beginPath();
+  ctx.ellipse(x + 9 * s, y + 3 * s, 13 * s, 4 * s, 0.35, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = '#8a6a3b';
   ctx.lineWidth = Math.max(2, 4 * s);
   ctx.beginPath();
@@ -163,11 +292,103 @@ function drawRoad(ctx, race, cam, frame) {
   ctx.setLineDash([18 * cam.scale, 26 * cam.scale]);
   ctx.stroke();
   ctx.setLineDash([]);
+  drawWetSheen(ctx, race, cam);
+  drawStaticSkids(ctx, race, cam);
   drawCurbs(ctx, race, cam);
   drawStartLine(ctx, race, cam);
+  drawGantry(ctx, race, cam);
   drawBoostPads(ctx, race, cam, frame);
   drawBrakingBoards(ctx, race, cam);
   drawLighthouse(ctx, race, cam, frame);
+}
+
+function drawWetSheen(ctx, race, cam) {
+  // At high tide the flooded sections go dark and glossy, not pale: a dark
+  // wet-asphalt wash plus a thin bright specular streak along the racing
+  // line, fading out over the ramp at each zone edge so the wet never snaps.
+  const level = tideLevelAt(race.raceTime);
+  if (level <= TIDE.wetThreshold) return;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const [from, to] of TIDE.zones) {
+    const start = from - TIDE.wetEdgeRamp;
+    const end = to + TIDE.wetEdgeRamp;
+    for (let d = start; d < end; d += 40) {
+      const w = tideWetnessAt(d + 20, level);
+      if (w <= 0) continue;
+      const a = pointAtDistance(race.track, d);
+      const b = pointAtDistance(race.track, d + 40);
+      const [ax, ay] = toScreen(cam, a.x, a.y);
+      const [bx, by] = toScreen(cam, b.x, b.y);
+      ctx.strokeStyle = `rgba(16,22,30,${0.42 * w})`;
+      ctx.lineWidth = (RACE.roadWidth - 10) * cam.scale;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(190,220,245,${0.30 * w})`;
+      ctx.lineWidth = (RACE.roadWidth - 10) * cam.scale * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawStaticSkids(ctx, race, cam) {
+  // Old rubber already on the tarmac: two arcs, hairpin entry and sweeper.
+  ctx.fillStyle = 'rgba(15,15,18,0.35)';
+  const arcs = [[race.track.hairpinDist - 260, race.track.hairpinDist - 40], [1000, 1250]];
+  for (const [from, to] of arcs) {
+    for (let d = from; d < to; d += 12) {
+      const spot = pointAtDistance(race.track, d);
+      const px = -Math.sin(spot.angle);
+      const py = Math.cos(spot.angle);
+      for (const side of [-7, 7]) {
+        const [sx, sy] = toScreen(cam, spot.x + px * side, spot.y + py * side);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.6 * cam.scale + 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawGantry(ctx, race, cam) {
+  // Start/finish gantry over the line: a checkered beam across the road,
+  // posts at both edges, pennant flags. Local x runs along the road, so
+  // the beam spans local y, just before the checkered line.
+  const track = race.track;
+  const spot = pointAtDistance(track, 0);
+  const [sx, sy] = toScreen(cam, spot.x, spot.y);
+  const s = cam.scale;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(spot.angle);
+  const half = (RACE.roadHalf + 8) * s;
+  for (let c = 0; c < 10; c += 1) {
+    ctx.fillStyle = c % 2 === 0 ? '#f5f5f5' : '#111111';
+    ctx.fillRect(-16 * s, -half + c * ((half * 2) / 10), 10 * s, (half * 2) / 10);
+  }
+  ctx.fillStyle = '#22262d';
+  ctx.fillRect(-18 * s, -half - 14 * s, 14 * s, 14 * s);
+  ctx.fillRect(-18 * s, half, 14 * s, 14 * s);
+  ctx.fillStyle = '#ff4d2e';
+  ctx.beginPath();
+  ctx.moveTo(-18 * s, -half - 14 * s);
+  ctx.lineTo(-30 * s, -half - 9 * s);
+  ctx.lineTo(-18 * s, -half - 4 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffd21f';
+  ctx.beginPath();
+  ctx.moveTo(-18 * s, half + 14 * s);
+  ctx.lineTo(-30 * s, half + 9 * s);
+  ctx.lineTo(-18 * s, half + 4 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function offsetPathPoints(track, cam, distance, lateral) {
@@ -462,6 +683,15 @@ function drawFx(ctx, race, cam) {
     ctx.lineTo(x - p.vx * 0.02 * cam.scale, y - p.vy * 0.02 * cam.scale);
     ctx.stroke();
   }
+  // Tide spray: pale blue-white water thrown off wet wheels.
+  for (const p of fx.spray) {
+    const [x, y] = toScreen(cam, p.x, p.y);
+    const a = 0.5 * (p.life / p.maxLife);
+    ctx.fillStyle = `rgba(190,225,245,${a})`;
+    ctx.beginPath();
+    ctx.arc(x, y, p.size * cam.scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawSpeedLines(ctx, race, cam, frame) {
@@ -580,7 +810,29 @@ function drawHUD(ctx, race) {
   ctx.font = '13px sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('↑/W accelerate · ↓/S brake · ←/→ steer · SPACE boost · P pause · R restart', 16, 706);
+  drawTideGauge(ctx, race);
   drawMinimap(ctx, race);
+}
+
+function drawTideGauge(ctx, race) {
+  // The tide, under the speed panel: state word, arrow, and a cycle bar.
+  const level = tideLevelAt(race.raceTime);
+  const rising = Math.cos(((race.raceTime + TIDE.phaseSeconds) / TIDE.periodSeconds) * Math.PI * 2) > 0;
+  const wet = level > TIDE.wetThreshold;
+  const label = wet ? 'TIDE HIGH · WET ROAD' : level < -TIDE.wetThreshold ? 'TIDE OUT · DRY' : rising ? 'TIDE RISING ▲' : 'TIDE FALLING ▼';
+  panel(ctx, 1054, 98, 210, 30, 0.72);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillStyle = wet ? '#7dd7f0' : '#ffd21f';
+  ctx.fillText(label, 1066, 117);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath();
+  ctx.roundRect(1066, 121, 186, 4, 2);
+  ctx.fill();
+  ctx.fillStyle = wet ? '#29d3e8' : '#e9cd96';
+  ctx.beginPath();
+  ctx.roundRect(1066, 121, 186 * clamp((level + 1) / 2, 0, 1), 4, 2);
+  ctx.fill();
 }
 
 function drawMinimap(ctx, race) {
@@ -681,6 +933,16 @@ function drawBanners(ctx, race) {
     ctx.fillText('FINAL LAP', 640, 150);
     ctx.restore();
   }
+  if (race.tideFlashT > 0) {
+    ctx.save();
+    ctx.globalAlpha = clamp(race.tideFlashT, 0, 1);
+    ctx.fillStyle = '#29d3e8';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.shadowColor = '#29d3e8';
+    ctx.shadowBlur = 22;
+    ctx.fillText('TIDE IN — WET ROAD', 640, 210);
+    ctx.restore();
+  }
   if (race.state === 'finished' && race.finishBannerT > 0) {
     ctx.save();
     ctx.globalAlpha = clamp(race.finishBannerT, 0, 1);
@@ -708,7 +970,10 @@ function drawMenu(ctx, race, ui) {
   ctx.fillText('GRAND PRIX', 640, 140);
   ctx.fillStyle = '#e8e8e8';
   ctx.font = '18px sans-serif';
-  ctx.fillText('Drift to charge. Draft to charge. Boost down the straight.', 640, 172);
+  ctx.fillText('Drift to charge. Draft to charge. Boost down the straight.', 640, 168);
+  ctx.fillStyle = '#7dd7f0';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('Watch the tide: high water floods two corners — less grip, faster drift charge.', 640, 192);
   PLAYER_CARS.forEach((spec, i) => {
     const rect = MENU_CARDS[i];
     const hovered = ui.mouse.x >= rect.x && ui.mouse.x <= rect.x + rect.w

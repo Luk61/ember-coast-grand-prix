@@ -2,7 +2,7 @@
 // carries a velocity vector and a heading separately, so a slide has a real
 // slip angle: the heading points where the nose points, the velocity where the
 // car is actually going, and grip pulls the two back together.
-import { DRIFT, PHYSICS, RACE } from './config.js';
+import { DRIFT, PHYSICS, RACE, TIDE } from './config.js';
 import { clamp, wrapDistance } from './random.js';
 import { nearestOnTrack, pointAtDistance } from './track.js';
 
@@ -27,6 +27,8 @@ export function createCar(spec, options = {}) {
     drifting: false,
     charging: false,
     slipstream: false,
+    wet: false,
+    wetness: 0,
     offTrack: false,
     wallScrape: 0,
     padCooldown: 0,
@@ -115,7 +117,10 @@ export function stepCar(car, ctrl, track, dt, events) {
         car.meter = clamp(car.meter + DRIFT.chargePerSecond * DRIFT.holdSeconds, 0, 100);
         car.charging = true;
       }
-      car.meter = clamp(car.meter + DRIFT.chargePerSecond * dt, 0, 100);
+      // Wet tarmac charges the meter faster: the tide rewards the slide.
+      // The bonus scales with wetness, so the ramped zone edges stay fair.
+      const charge = DRIFT.chargePerSecond * (1 + (TIDE.wetChargeFactor - 1) * (car.wetness ?? 0));
+      car.meter = clamp(car.meter + charge * dt, 0, 100);
     }
   } else if (car.driftGrace > 0) {
     car.driftGrace -= dt;
@@ -126,8 +131,11 @@ export function stepCar(car, ctrl, track, dt, events) {
   car.drifting = driftNow || (car.driftGrace > 0 && car.driftHold >= DRIFT.holdSeconds);
 
   // Grip drags the velocity back in line with the nose. A slide grips far
-  // less, which is what lets it keep sliding.
-  const gripNow = car.drifting ? PHYSICS.driftGrip : car.grip;
+  // less, which is what lets it keep sliding. Wet tarmac grips less still,
+  // scaled by wetness so the zone edges never snap the handling.
+  const wetness = car.wetness ?? 0;
+  const gripNow = (car.drifting ? PHYSICS.driftGrip : car.grip)
+    * (1 - (1 - TIDE.wetGripFactor) * wetness);
   vl *= Math.exp(-gripNow * dt);
 
   // Boost: a faster ceiling while the meter drains; it ends the moment the
@@ -142,7 +150,9 @@ export function stepCar(car, ctrl, track, dt, events) {
   }
 
   // Pedals, then drag. Sand drags hard; the wall is not here yet.
-  const top = car.topSpeed * (car.boosting ? RACE.boostTopSpeedFactor : 1);
+  // Wet tarmac costs a little top speed, the price of the faster charge.
+  const top = car.topSpeed * (car.boosting ? RACE.boostTopSpeedFactor : 1)
+    * (1 - (1 - TIDE.wetTopSpeedFactor) * wetness);
   if (ctrl.throttle) {
     vf += car.accel * dt;
     if (vf > top) vf = top;

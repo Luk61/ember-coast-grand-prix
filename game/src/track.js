@@ -1,7 +1,7 @@
 // The Ember Coast Circuit: one closed Catmull-Rom loop through the control
 // points, sampled densely so the road, the AI racing line, lap counting and the
 // minimap all read from the same centreline.
-import { BOOST_PAD_DISTANCES, CONTROL_POINTS, LIGHTHOUSE } from './config.js';
+import { BOOST_PAD_DISTANCES, CONTROL_POINTS, LIGHTHOUSE, TIDE } from './config.js';
 import { clamp, wrapDistance } from './random.js';
 
 const SAMPLES_PER_SEGMENT = 26;
@@ -176,6 +176,36 @@ export function curvatureAhead(track, distance, window) {
 // Signed arc gap from one distance to another, wrapped to (-length/2, length/2].
 export function arcGap(track, fromDist, toDist) {
   return wrapDistance(toDist - fromDist, track.length);
+}
+
+// The tide: a deterministic sine of the race clock. Returns -1 (low) to 1
+// (high); a section is wet while the level sits above the threshold.
+export function tideLevelAt(raceTime) {
+  const t = (raceTime + TIDE.phaseSeconds) % TIDE.periodSeconds;
+  return Math.sin((t / TIDE.periodSeconds) * Math.PI * 2);
+}
+
+export function isTideWetAt(dist, level) {
+  if (level <= TIDE.wetThreshold) return false;
+  for (const [from, to] of TIDE.zones) {
+    if (dist >= from && dist <= to) return true;
+  }
+  return false;
+}
+
+// How wet an arc distance is, 0 (dry) to 1 (fully flooded): the wetness
+// ramps over wetEdgeRamp units at each zone edge instead of snapping, so a
+// car never gains or loses grip mid-corner in a single frame.
+export function tideWetnessAt(dist, level) {
+  if (level <= TIDE.wetThreshold) return 0;
+  let w = 0;
+  for (const [from, to] of TIDE.zones) {
+    const edge = TIDE.wetEdgeRamp;
+    const inside = Math.min(dist - (from - edge), (to + edge) - dist);
+    const ramp = clamp(inside / edge, 0, 1);
+    if (ramp > w) w = ramp;
+  }
+  return w;
 }
 
 export { LIGHTHOUSE };

@@ -9,11 +9,16 @@ is made to be visible in a still frame.
 
 ## 1. One hook, visible in the shots
 
-**Drift-to-charge boost + slipstream.** The mechanic is the identity of the
-game, and it shows: cyan charge rings and drift smoke in the hairpin shot,
-an orange boost flame and a glowing pad in the boost shot, a meter and a
-"BOOST!" label in the HUD in every shot. A judge who has never played it
-can still read what makes it different from a generic clone.
+**The coastal tide.** The race clock drives a 36-second tide cycle: at high
+tide the sea-side sweeper and the Lighthouse Hairpin cove flood. Wet tarmac
+grips less but charges the drift meter faster, and it shows — pale sheen on
+the road, spray off the wheels, a tide gauge in the HUD, a "TIDE IN — WET
+ROAD" banner. The hairpin shot is staged at high tide with the player diving
+inside a rival mid-drift, so a judge who has never played it can still read
+what makes this different from a generic clone. Drift-to-charge boost and
+slipstream still work underneath: cyan charge rings and drift smoke in the
+hairpin shot, an orange boost flame and a glowing pad in the boost shot, a
+meter and a "BOOST!" label in the HUD in every shot.
 
 ## 2. One corner worth remembering
 

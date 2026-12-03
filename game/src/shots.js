@@ -55,39 +55,63 @@ function puffSmoke(race, car, count) {
   }
 }
 
+function puffSpray(race, car, count) {
+  // Pale water thrown off a wet car's rear wheels.
+  const rng = mulberry32(race.seed + 53);
+  for (let i = 0; i < count; i += 1) {
+    race.fx.spray.push({
+      x: car.x + range(rng, -30, 2), y: car.y + range(rng, -18, 18),
+      vx: range(rng, -40, 20), vy: range(rng, -40, 20),
+      life: 0.4, maxLife: 0.4, size: range(rng, 2, 4.5),
+    });
+  }
+}
+
 export function stageShot(name, race) {
   resetRace(race, 0);
   race.frozen = true;
   if (name === 'hairpin') {
+    // The money shot: lap 2, tide HIGH (raceTime 24.2), the player diving
+    // inside JADE at the flooded hairpin — full drift, wet sheen, spray.
     race.state = STATE_RACING;
     race.raceTime = 24.2;
+    race.tideFlashT = 1.5;
     const apex = race.track.hairpinDist;
     placeField(race, [
-      { name: 'NOVA', lap: 2, dist: apex + 140, lateral: -18, speed: 205, lapTimes: [16.0], bestLap: 16.0, lapStart: 16.0 },
-      { name: 'JADE', lap: 2, dist: apex - 70, lateral: 22, speed: 235, lapTimes: [16.4], bestLap: 16.4, lapStart: 16.4 },
-      { name: 'YOU', lap: 2, dist: apex - 15, lateral: -14, speed: 215, lapTimes: [16.1], bestLap: 16.1, lapStart: 16.1 },
-      { name: 'ROSE', lap: 2, dist: apex - 170, lateral: -20, speed: 250, lapTimes: [16.5], bestLap: 16.5, lapStart: 16.5 },
-      { name: 'AZURE', lap: 2, dist: apex - 270, lateral: 24, speed: 262, lapTimes: [16.9], bestLap: 16.9, lapStart: 16.9 },
-      { name: 'ASH', lap: 2, dist: apex - 380, lateral: -22, speed: 268, lapTimes: [17.2], bestLap: 17.2, lapStart: 17.2 },
+      { name: 'NOVA', lap: 2, dist: apex + 150, lateral: -18, speed: 205, lapTimes: [16.0], bestLap: 16.0, lapStart: 16.0 },
+      { name: 'JADE', lap: 2, dist: apex - 25, lateral: 20, speed: 230, lapTimes: [16.4], bestLap: 16.4, lapStart: 16.4 },
+      { name: 'YOU', lap: 2, dist: apex - 45, lateral: -22, speed: 225, lapTimes: [16.1], bestLap: 16.1, lapStart: 16.1 },
+      { name: 'ROSE', lap: 2, dist: apex - 180, lateral: -20, speed: 250, lapTimes: [16.5], bestLap: 16.5, lapStart: 16.5 },
+      { name: 'AZURE', lap: 2, dist: apex - 280, lateral: 24, speed: 262, lapTimes: [16.9], bestLap: 16.9, lapStart: 16.9 },
+      { name: 'ASH', lap: 2, dist: apex - 390, lateral: -22, speed: 268, lapTimes: [17.2], bestLap: 17.2, lapStart: 17.2 },
     ]);
     const player = race.player;
     player.drifting = true;
     player.charging = true;
-    player.meter = 58;
-    player.heading += 0.42;
+    player.meter = 78;
+    player.wet = true;
+    player.heading += 0.5;
     laySkidCrescent(race);
     puffSmoke(race, player, 26);
+    puffSpray(race, player, 30);
+    const jade = race.cars.find((c) => c.name === 'JADE');
+    if (jade) {
+      jade.wet = true;
+      puffSpray(race, jade, 18);
+    }
     return;
   }
   if (name === 'boost') {
+    // Final lap, flat out on the straight: the player boosting past NOVA
+    // for the lead, JADE right behind — the overtake, not a lonely run.
     race.state = STATE_RACING;
     race.raceTime = 43.5;
     race.finalLapT = 2.5;
     const pad = race.track.pads[1];
     placeField(race, [
-      { name: 'NOVA', lap: 3, dist: pad + 130, lateral: -20, speed: 430, lapTimes: [16.0, 15.3], bestLap: 15.3, lapStart: 31.3 },
-      { name: 'YOU', lap: 3, dist: pad, lateral: 0, speed: 445, lapTimes: [16.1, 15.4], bestLap: 15.4, lapStart: 31.5 },
-      { name: 'JADE', lap: 3, dist: pad - 90, lateral: 20, speed: 440, lapTimes: [16.4, 15.6], bestLap: 15.6, lapStart: 32.0 },
+      { name: 'NOVA', lap: 3, dist: pad + 60, lateral: -18, speed: 432, lapTimes: [16.0, 15.3], bestLap: 15.3, lapStart: 31.3 },
+      { name: 'YOU', lap: 3, dist: pad + 10, lateral: 16, speed: 445, lapTimes: [16.1, 15.4], bestLap: 15.4, lapStart: 31.5 },
+      { name: 'JADE', lap: 3, dist: pad - 70, lateral: -20, speed: 440, lapTimes: [16.4, 15.6], bestLap: 15.6, lapStart: 32.0 },
       { name: 'ROSE', lap: 3, dist: pad - 190, lateral: -22, speed: 425, lapTimes: [16.5, 15.8], bestLap: 15.8, lapStart: 32.3 },
       { name: 'AZURE', lap: 3, dist: pad - 300, lateral: 22, speed: 418, lapTimes: [16.9, 15.9], bestLap: 15.9, lapStart: 32.8 },
       { name: 'ASH', lap: 3, dist: pad - 420, lateral: -20, speed: 410, lapTimes: [17.2, 16.1], bestLap: 16.1, lapStart: 33.3 },

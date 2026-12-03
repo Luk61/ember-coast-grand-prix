@@ -8,7 +8,16 @@ A top-down 2D sunset coastal racer that runs offline in a desktop browser —
 no build step, no libraries, no network. Six cars, three laps, one
 unforgettable corner.
 
-## The hook: drift to charge, draft to charge
+## The hook: the tide
+
+The race clock drives a **coastal tide** (24-second cycle, deterministic).
+At high tide two low sections flood — the sea-side sweeper and the
+Lighthouse Hairpin cove: wet tarmac grips less (×0.7) but charges the drift
+meter faster (×1.6), with a wet sheen on the road, spray off the wheels, a
+HUD tide gauge and a "TIDE IN — WET ROAD" banner. Every lap feels different,
+and the wet corners are a risk/reward call, not decoration.
+
+## Drift to charge, draft to charge
 
 - **Drift-to-charge boost.** Slide through a corner with a real slip angle
   and the boost meter fills. Weaving down a straight charges nothing — the
@@ -61,8 +70,8 @@ Staged with `?shot=`, same seed every time:
 | Shot | Scene |
 | --- | --- |
 | `1-start.jpg` | Countdown grid, two lights lit |
-| `2-hairpin.jpg` | Lap 2, drifting through the Lighthouse Hairpin |
-| `3-boost.jpg` | Final lap, boosting on a pad at 267 km/h in P2 |
+| `2-hairpin.jpg` | Lap 2, tide HIGH — diving inside JADE at the flooded Lighthouse Hairpin, full drift, spray |
+| `3-boost.jpg` | Final lap, boosting past NOVA for the lead on the straight |
 | `4-finish.jpg` | Results panel — YOU WIN, P1, full standings, confetti |
 
 ## Files
